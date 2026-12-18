@@ -24,6 +24,9 @@
     padding: 7px 16px; border-radius: 999px; cursor: pointer;
   }
   .seg button[aria-pressed="true"] { background: #fff; color: #111; }
+  .seg.choose { background: #ffd23f; animation: nudge 1s ease-in-out infinite alternate; }
+  .seg.choose button { color: #111; }
+  @keyframes nudge { from { box-shadow: 0 0 0 0 rgba(255,210,63,.8); } to { box-shadow: 0 0 0 10px rgba(255,210,63,0); } }
   .ghost {
     border: 1px solid #55617a; background: transparent; color: #fff; font: inherit;
     padding: 7px 14px; border-radius: 999px; cursor: pointer;
@@ -128,7 +131,7 @@
 <header>
   <h1>T-Money Tutor</h1>
   <div class="seg" id="course" role="group" aria-label="Course">
-    <button type="button" aria-pressed="true">Math 1</button>
+    <button type="button" aria-pressed="false">Math 1</button>
     <button type="button" aria-pressed="false">Math 3</button>
   </div>
   <button type="button" class="ghost" id="reset">New problem</button>
@@ -188,7 +191,7 @@ const POSES = {
 const $ = (id) => document.getElementById(id);
 const GREETING = "What's up! Snap a photo of your problem, or tap Talk and tell me about it, and we'll work through it together.";
 
-let course = 'Math 1';
+let course = '';        // no default: the student has to pick Math 1 or Math 3 first
 let messages = [];      // [{role, text, image?}] — lives only in this tab
 let pendingImage = '';  // base64 jpeg waiting to be sent
 let busy = false;
@@ -335,10 +338,18 @@ function resetAll() {
   messages = [];
   setImage('');
   $('board').innerHTML = '<div class="empty">Your problem will show up here.</div>';
+  $('text').value = '';
+  $('course').classList.toggle('choose', !course);
+  if (!course) {
+    // Nothing works until a class is picked.
+    say('What\'s up! First, tap your class up top: Math 1 or Math 3.');
+    pose('point');
+    setBusy(true);
+    return;
+  }
   say(GREETING);
   pose('idle');
   setBusy(false);
-  $('text').value = '';
 }
 
 function setBusy(on) {
@@ -467,7 +478,7 @@ let rec = null;
 function micLabel(text, on) { $('mic').textContent = text; $('mic').classList.toggle('on', !!on); }
 
 async function startListening() {
-  if (busy || rec) return;
+  if (busy || rec || !course) return;
   if (!navigator.mediaDevices || !window.MediaRecorder) return say('This browser can\'t use the microphone. Type your answer instead.', true);
   let mic;
   try {
@@ -531,7 +542,7 @@ async function startListening() {
 $('mic').onclick = () => { if (rec) rec.stop(); else startListening(); };
 
 function send() {
-  if (busy) return;
+  if (busy || !course) return;
   const text = $('text').value.trim();
   if (!text && !pendingImage) return;
 
