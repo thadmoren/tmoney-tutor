@@ -37,8 +37,19 @@
     font-family: "Permanent Marker", "Marker Felt", "Comic Sans MS", cursive;
     font-size: clamp(22px, 3.2vw, 38px); line-height: 1.45;
   }
-  .board .line { white-space: pre-wrap; overflow-wrap: anywhere; animation: write .5s ease-out; }
-  .board .line:first-child { color: #0b3d91; }
+  /* Every line is a 3-column row so the = signs stack up and both-sides work sits under each side. */
+  .board .line {
+    display: grid; grid-template-columns: 1fr auto 1fr; column-gap: .45em;
+    white-space: pre-wrap; overflow-wrap: anywhere; animation: write .5s ease-out;
+  }
+  .board .line .l { text-align: right; }
+  .board .line .r { text-align: left; }
+  .board .line.note { display: block; }
+  .board .line.op { color: #c1121f; font-size: .85em; margin-bottom: .15em; }
+  .board .line.op .l, .board .line.op .r { border-bottom: 4px solid #111; padding: 0 .3em .05em; }
+  .board .line.op .l { justify-self: end; }
+  .board .line.op .r { justify-self: start; }
+  .board .line.first { color: #0b3d91; }
   .board .empty { color: #a9afb8; font-size: .7em; }
   @keyframes write { from { opacity: 0; transform: translateX(-8px); } to { opacity: 1; transform: none; } }
 
@@ -180,10 +191,20 @@ function boardAdd(lines) {
   const board = $('board');
   const empty = board.querySelector('.empty');
   if (empty && lines.length) empty.remove();
-  lines.forEach((t) => {
+  lines.forEach((line) => {
+    if (typeof line === 'string') line = { type: 'note', left: line, sign: '', right: '' };
     const div = document.createElement('div');
-    div.className = 'line';
-    div.textContent = t;
+    div.className = 'line ' + line.type + (board.querySelector('.line') ? '' : ' first');
+    if (line.type === 'note') {
+      div.textContent = line.left;
+    } else {
+      [['l', line.left], ['s', line.type === 'op' ? '' : line.sign || '='], ['r', line.right]].forEach(([cls, text]) => {
+        const span = document.createElement('span');
+        span.className = cls;
+        span.textContent = text;
+        div.appendChild(span);
+      });
+    }
     board.appendChild(div);
   });
   board.scrollTop = board.scrollHeight;
