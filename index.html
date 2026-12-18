@@ -49,6 +49,12 @@
   .board .line.op .l, .board .line.op .r { border-bottom: 4px solid #111; padding: 0 .3em .05em; }
   .board .line.op .l { justify-self: end; }
   .board .line.op .r { justify-self: start; }
+  /* Dividing both sides: a fraction bar as wide as the side above it, divisor underneath. */
+  .board .line.div { color: #c1121f; font-size: .85em; line-height: 1.05; margin: -.1em 0 .25em; }
+  .board .line.div .frac { display: inline-flex; flex-direction: column; align-items: center; border-top: 4px solid #111; padding: 0 .15em; }
+  .board .line.div .ghost { height: 0; overflow: hidden; visibility: hidden; font-size: 1.18em; }
+  .board .line.div .l { justify-self: end; }
+  .board .line.div .r { justify-self: start; }
   .board .line.first { color: #0b3d91; }
   .board .empty { color: #a9afb8; font-size: .7em; }
   @keyframes write { from { opacity: 0; transform: translateX(-8px); } to { opacity: 1; transform: none; } }
@@ -187,6 +193,7 @@ function say(text, isError) {
   $('bubble').classList.toggle('error', !!isError);
 }
 
+let lastEq = { left: '', right: '' }; // the equation a fraction bar would sit under
 function boardAdd(lines) {
   const board = $('board');
   const empty = board.querySelector('.empty');
@@ -197,7 +204,26 @@ function boardAdd(lines) {
     div.className = 'line ' + line.type + (board.querySelector('.line') ? '' : ' first');
     if (line.type === 'note') {
       div.textContent = line.left;
+    } else if (line.type === 'div') {
+      // The bar has to be as wide as the side it sits under, so an invisible copy of that side sizes it.
+      [['l', line.left, lastEq.left], ['s', '', ''], ['r', line.right, lastEq.right]].forEach(([cls, text, above]) => {
+        const cell = document.createElement('span');
+        cell.className = cls;
+        if (cls !== 's') {
+          const frac = document.createElement('span');
+          frac.className = 'frac';
+          const ghost = document.createElement('span');
+          ghost.className = 'ghost';
+          ghost.textContent = above;
+          const bottom = document.createElement('span');
+          bottom.textContent = text;
+          frac.append(ghost, bottom);
+          cell.appendChild(frac);
+        }
+        div.appendChild(cell);
+      });
     } else {
+      if (line.type === 'eq') lastEq = { left: line.left, right: line.right };
       [['l', line.left], ['s', line.type === 'op' ? '' : line.sign || '='], ['r', line.right]].forEach(([cls, text]) => {
         const span = document.createElement('span');
         span.className = cls;
