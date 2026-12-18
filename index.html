@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+<meta charset="utf-8">
 <base target="_top">
 <link href="https://fonts.googleapis.com/css2?family=Permanent+Marker&display=swap" rel="stylesheet">
 <style>
@@ -71,7 +72,9 @@
     border: 0; border-radius: 999px; font: inherit; font-size: 18px; font-weight: 700;
     padding: 12px 20px; cursor: pointer; background: #ffd23f; color: #111;
   }
-  form button.cam { background: #fff; }
+  form button.cam, form button.mic { background: #fff; }
+  form button.mic.on { background: #e5383b; color: #fff; animation: pulse 1s ease-in-out infinite alternate; }
+  @keyframes pulse { from { box-shadow: 0 0 0 0 rgba(229,56,59,.7); } to { box-shadow: 0 0 0 10px rgba(229,56,59,0); } }
   form button:disabled, form input:disabled { opacity: .5; cursor: default; }
   .thumb { height: 46px; border-radius: 8px; display: none; }
   .thumb.on { display: block; }
@@ -130,8 +133,9 @@
 
 <form id="form">
   <button type="button" class="cam" id="cam" aria-label="Take a photo of your problem">📷 Photo</button>
+  <button type="button" class="mic" id="mic" aria-label="Talk to T-Money">🎤 Talk</button>
   <img class="thumb" id="thumb" alt="Your photo">
-  <input type="text" id="text" autocomplete="off" placeholder="Type your problem or your next step…">
+  <input type="text" id="text" autocomplete="off" placeholder="Talk, type, or snap your problem…">
   <button type="submit" id="send">Send</button>
   <input type="file" id="file" accept="image/*" capture="environment" hidden>
 </form>
@@ -157,7 +161,7 @@ const POSES = {
 
 <script>
 const $ = (id) => document.getElementById(id);
-const GREETING = "What's up! Snap a photo of your problem or type it in, and we'll work through it together.";
+const GREETING = "What's up! Snap a photo of your problem, or tap Talk and tell me about it, and we'll work through it together.";
 
 let course = 'Math 1';
 let messages = [];      // [{role, text, image?}] — lives only in this tab
@@ -198,7 +202,7 @@ function resetAll() {
 
 function setBusy(on) {
   busy = on;
-  ['send', 'cam', 'text'].forEach((id) => { $(id).disabled = on; });
+  ['send', 'cam', 'mic', 'text'].forEach((id) => { $(id).disabled = on; });
   if (!on) $('text').focus();
 }
 
@@ -284,7 +288,7 @@ function server(fn, arg) {
     });
   }
   if (window.TUTOR_API === null) {
-    return Promise.resolve(fn === 'ask' ? { error: 'T-Money isn\'t connected yet. Check back soon!' } : null);
+    return Promise.resolve(fn === 'speak' ? null : { error: 'T-Money isn\'t connected yet. Check back soon!' });
   }
   const go = (code) => fetch(API + '/api/' + fn, {
     method: 'POST',
@@ -316,6 +320,71 @@ function playVoice(text, restPose) {
     })
     .catch(() => {});
 }
+
+// ---- talking to T-Money: tap Talk, speak, and it sends itself when you stop (or tap again)
+let rec = null;
+function micLabel(text, on) { $('mic').textContent = text; $('mic').classList.toggle('on', !!on); }
+
+async function startListening() {
+  if (busy || rec) return;
+  if (!navigator.mediaDevices || !window.MediaRecorder) return say('This browser can\'t use the microphone. Type your answer instead.', true);
+  let mic;
+  try {
+    mic = await navigator.mediaDevices.getUserMedia({ audio: true });
+  } catch (e) {
+    return say('I need permission to use the microphone. Allow it in the address bar, or type instead.', true);
+  }
+  stopAudio(); // so T-Money doesn't talk over the student
+  const chunks = [];
+  const recorder = rec = new MediaRecorder(mic);
+  recorder.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
+
+  // Stop by itself after ~1.5s of quiet once the student has said something (30s at most).
+  const ctx = new (window.AudioContext || window.webkitAudioContext)();
+  const analyser = ctx.createAnalyser();
+  ctx.createMediaStreamSource(mic).connect(analyser);
+  const buf = new Uint8Array(analyser.fftSize);
+  const began = Date.now();
+  let heard = false, quietSince = 0;
+  const watch = setInterval(() => {
+    analyser.getByteTimeDomainData(buf);
+    let peak = 0;
+    for (const v of buf) peak = Math.max(peak, Math.abs(v - 128));
+    const now = Date.now();
+    if (peak > 12) { heard = true; quietSince = 0; }
+    else if (heard && !quietSince) quietSince = now;
+    if ((quietSince && now - quietSince > 1500) || now - began > 30000) recorder.stop();
+  }, 100);
+
+  recorder.onstop = () => {
+    clearInterval(watch);
+    ctx.close();
+    mic.getTracks().forEach((t) => t.stop());
+    rec = null;
+    const blob = new Blob(chunks, { type: recorder.mimeType || 'audio/webm' });
+    if (!heard || !blob.size) { micLabel('🎤 Talk'); return; }
+    micLabel('…');
+    setBusy(true);
+    pose('think');
+    const reader = new FileReader();
+    reader.onload = () => {
+      server('listen', { audio: String(reader.result).split(',')[1], mime: blob.type })
+        .then((r) => {
+          micLabel('🎤 Talk');
+          setBusy(false);
+          const heardText = ((r && r.text) || '').trim();
+          if (!heardText) { pose('idle'); return say((r && r.error) || 'I didn\'t catch that. Tap Talk and try again.', true); }
+          $('text').value = heardText;
+          send();
+        })
+        .catch(() => { micLabel('🎤 Talk'); setBusy(false); pose('idle'); say('I couldn\'t hear you. Check your connection and try again.', true); });
+    };
+    reader.readAsDataURL(blob);
+  };
+  recorder.start();
+  micLabel('● Listening', true);
+}
+$('mic').onclick = () => { if (rec) rec.stop(); else startListening(); };
 
 function send() {
   if (busy) return;
