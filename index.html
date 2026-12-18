@@ -62,7 +62,7 @@
   .board .rad svg path { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; stroke-width: 4px; }
   .board .rad .radicand { border-top: 4px solid currentColor; padding: .05em .15em 0 .1em; margin-top: 1px; }
   .board .rad .idx { font-size: .5em; align-self: flex-start; margin-right: -.35em; }
-  .board sup { font-size: .6em; vertical-align: super; line-height: 0; }
+  .board sup { font-size: .58em; position: relative; top: -.75em; vertical-align: baseline; line-height: 0; margin-left: .03em; }
   .board .line.first { color: #0b3d91; }
   .board .empty { color: #a9afb8; font-size: .7em; }
   @keyframes write { from { opacity: 0; transform: translateX(-8px); } to { opacity: 1; transform: none; } }
@@ -232,7 +232,14 @@ function radical(index, inside) {
   return rad;
 }
 function mathInto(parent, text) {
-  text = String(text || '');
+  // Accept the other ways a power or root might arrive: x², x**2, x^{2}, \sqrt{x}.
+  const SUPER = { '⁰': '0', '¹': '1', '²': '2', '³': '3', '⁴': '4', '⁵': '5', '⁶': '6', '⁷': '7', '⁸': '8', '⁹': '9', '⁻': '-', '⁺': '+', 'ⁿ': 'n' };
+  text = String(text || '')
+    .replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹⁻⁺ⁿ]+/g, (run) => '^(' + [...run].map((c) => SUPER[c]).join('') + ')')
+    .replace(/\*\*/g, '^')
+    .replace(/\\?(sqrt|cbrt)\s*\{/gi, '$1(')
+    .replace(/\^\{/g, '^(')
+    .replace(/\}/g, ')');
   let i = 0, plain = '';
   const flush = () => { if (plain) { parent.appendChild(document.createTextNode(plain)); plain = ''; } };
   while (i < text.length) {
