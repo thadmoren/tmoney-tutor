@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <base target="_top">
-<link href="https://fonts.googleapis.com/css2?family=Permanent+Marker&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Kalam:wght@700&display=swap" rel="stylesheet">
 <style>
   * { box-sizing: border-box; }
   html, body { height: 100%; margin: 0; }
@@ -34,7 +34,8 @@
     flex: 1; min-width: 0; background: #fff; border: 12px solid #b9bec6; border-radius: 10px;
     box-shadow: inset 0 0 0 2px #8d939c, 0 8px 24px rgba(0,0,0,.35);
     padding: 22px 26px; overflow-y: auto;
-    font-family: "Permanent Marker", "Marker Felt", "Comic Sans MS", cursive;
+    /* Kalam has true lowercase (x, b, a stay lowercase), which algebra needs; Permanent Marker is all caps. */
+    font-family: "Kalam", "Marker Felt", "Comic Sans MS", cursive; font-weight: 700;
     font-size: clamp(22px, 3.2vw, 38px); line-height: 1.45;
   }
   /* Every line is a 3-column row so the = signs stack up and both-sides work sits under each side. */
@@ -55,6 +56,13 @@
   .board .line.div .ghost { height: 0; overflow: hidden; visibility: hidden; font-size: 1.18em; }
   .board .line.div .l { justify-self: end; }
   .board .line.div .r { justify-self: start; }
+  /* Radical: a drawn check mark that stretches to the height of what is under it, plus a bar on top. */
+  .board .rad { display: inline-flex; align-items: stretch; vertical-align: middle; margin: 0 .08em; line-height: 1.15; }
+  .board .rad svg { width: .55em; flex: none; overflow: visible; }
+  .board .rad svg path { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; stroke-width: 4px; }
+  .board .rad .radicand { border-top: 4px solid currentColor; padding: .05em .15em 0 .1em; margin-top: 1px; }
+  .board .rad .idx { font-size: .5em; align-self: flex-start; margin-right: -.35em; }
+  .board sup { font-size: .6em; vertical-align: super; line-height: 0; }
   .board .line.first { color: #0b3d91; }
   .board .empty { color: #a9afb8; font-size: .7em; }
   @keyframes write { from { opacity: 0; transform: translateX(-8px); } to { opacity: 1; transform: none; } }
@@ -193,6 +201,85 @@ function say(text, isError) {
   $('bubble').classList.toggle('error', !!isError);
 }
 
+// ---- board math: sqrt(x), cbrt(x), root(n, x) and x^2 are drawn as real radicals and exponents
+function matchParen(text, open) {
+  let depth = 0;
+  for (let i = open; i < text.length; i++) {
+    if (text[i] === '(') depth++;
+    else if (text[i] === ')' && --depth === 0) return i;
+  }
+  return -1;
+}
+function radical(index, inside) {
+  const rad = document.createElement('span');
+  rad.className = 'rad';
+  if (index) {
+    const idx = document.createElement('span');
+    idx.className = 'idx';
+    idx.textContent = index;
+    rad.appendChild(idx);
+  }
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 12 24');
+  svg.setAttribute('preserveAspectRatio', 'none');
+  const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  path.setAttribute('d', 'M0.5 14 L3.5 13 L6.5 22.5 L11 1.2 L12 1.2');
+  svg.appendChild(path);
+  const body = document.createElement('span');
+  body.className = 'radicand';
+  mathInto(body, inside);
+  rad.append(svg, body);
+  return rad;
+}
+function mathInto(parent, text) {
+  text = String(text || '');
+  let i = 0, plain = '';
+  const flush = () => { if (plain) { parent.appendChild(document.createTextNode(plain)); plain = ''; } };
+  while (i < text.length) {
+    const rest = text.slice(i);
+    let m = rest.match(/^(sqrt|cbrt|root|√|∛)\s*\(/i);
+    if (m) {
+      const open = i + m[0].length - 1, close = matchParen(text, open);
+      if (close > 0) {
+        let inside = text.slice(open + 1, close), index = '';
+        const kind = m[1].toLowerCase();
+        if (kind === 'cbrt' || kind === '∛') index = '3';
+        if (kind === 'root' && inside.includes(',')) {
+          index = inside.slice(0, inside.indexOf(',')).trim();
+          inside = inside.slice(inside.indexOf(',') + 1).trim();
+        }
+        flush();
+        parent.appendChild(radical(index, inside));
+        i = close + 1;
+        continue;
+      }
+    }
+    m = rest.match(/^√\s*(\d+(\.\d+)?|[A-Za-z])/); // √16 or √x with no parentheses
+    if (m) { flush(); parent.appendChild(radical('', m[1])); i += m[0].length; continue; }
+    if (text[i] === '^') {
+      let power, used;
+      if (text[i + 1] === '(') {
+        const close = matchParen(text, i + 1);
+        if (close > 0) { power = text.slice(i + 2, close); used = close - i + 1; }
+      }
+      if (power === undefined) {
+        const e = text.slice(i + 1).match(/^-?(\d+(\.\d+)?|[A-Za-z])/);
+        if (e) { power = e[0]; used = e[0].length + 1; }
+      }
+      if (power !== undefined) {
+        flush();
+        const sup = document.createElement('sup');
+        mathInto(sup, power);
+        parent.appendChild(sup);
+        i += used;
+        continue;
+      }
+    }
+    plain += text[i++];
+  }
+  flush();
+}
+
 let lastEq = { left: '', right: '' }; // the equation a fraction bar would sit under
 function boardAdd(lines) {
   const board = $('board');
@@ -203,7 +290,7 @@ function boardAdd(lines) {
     const div = document.createElement('div');
     div.className = 'line ' + line.type + (board.querySelector('.line') ? '' : ' first');
     if (line.type === 'note') {
-      div.textContent = line.left;
+      mathInto(div, line.left);
     } else if (line.type === 'div') {
       // The bar has to be as wide as the side it sits under, so an invisible copy of that side sizes it.
       [['l', line.left, lastEq.left], ['s', '', ''], ['r', line.right, lastEq.right]].forEach(([cls, text, above]) => {
@@ -214,9 +301,9 @@ function boardAdd(lines) {
           frac.className = 'frac';
           const ghost = document.createElement('span');
           ghost.className = 'ghost';
-          ghost.textContent = above;
+          mathInto(ghost, above);
           const bottom = document.createElement('span');
-          bottom.textContent = text;
+          mathInto(bottom, text);
           frac.append(ghost, bottom);
           cell.appendChild(frac);
         }
@@ -227,7 +314,7 @@ function boardAdd(lines) {
       [['l', line.left], ['s', line.type === 'op' ? '' : line.sign || '='], ['r', line.right]].forEach(([cls, text]) => {
         const span = document.createElement('span');
         span.className = cls;
-        span.textContent = text;
+        mathInto(span, text);
         div.appendChild(span);
       });
     }
