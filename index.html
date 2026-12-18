@@ -351,7 +351,7 @@ async function startListening() {
     let peak = 0;
     for (const v of buf) peak = Math.max(peak, Math.abs(v - 128));
     const now = Date.now();
-    if (peak > 12) { heard = true; quietSince = 0; }
+    if (peak > 5) { heard = true; quietSince = 0; }  // quiet built-in mics barely move the needle
     else if (heard && !quietSince) quietSince = now;
     if ((quietSince && now - quietSince > 1500) || now - began > 30000) recorder.stop();
   }, 100);
@@ -362,7 +362,10 @@ async function startListening() {
     mic.getTracks().forEach((t) => t.stop());
     rec = null;
     const blob = new Blob(chunks, { type: recorder.mimeType || 'audio/webm' });
-    if (!heard || !blob.size) { micLabel('🎤 Talk'); return; }
+    if (!heard || !blob.size) {
+      micLabel('🎤 Talk');
+      return say('I didn\'t hear anything. Check that the right microphone is picked, then tap Talk and speak up.', true);
+    }
     micLabel('…');
     setBusy(true);
     pose('think');
