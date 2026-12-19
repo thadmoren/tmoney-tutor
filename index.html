@@ -200,7 +200,7 @@ let audio = null;
 function pose(name) { $('tmoney').src = POSES[name] || POSES.idle; }
 
 function say(text, isError) {
-  $('bubble').textContent = text;
+  $('bubble').textContent = String(text).replace(/\s*\[[^\]]*\]\s*/g, ' ').trim();  // delivery tags are for the voice only
   $('bubble').classList.toggle('error', !!isError);
 }
 
