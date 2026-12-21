@@ -49,6 +49,7 @@
   .board .line .l { text-align: right; }
   .board .line .r { text-align: left; }
   .board .line.note { display: block; }
+  .board .ask { color: #c1121f; }
   .board .line.op { color: #c1121f; font-size: .85em; margin-bottom: .15em; }
   .board .line.op .l, .board .line.op .r { border-bottom: 4px solid #111; padding: 0 .3em .05em; }
   .board .line.op .l { justify-self: end; }
@@ -284,6 +285,15 @@ function mathInto(parent, text) {
         i += used;
         continue;
       }
+    }
+    if (text[i] === '?') {   // a blank the student still has to fill in stands out in red
+      flush();
+      const q = document.createElement('span');
+      q.className = 'ask';
+      q.textContent = '?';
+      parent.appendChild(q);
+      i++;
+      continue;
     }
     plain += text[i++];
   }
